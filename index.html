@@ -184,6 +184,7 @@ select:focus,input:focus{outline:none;border-color:var(--accent)}
 .rq-approved{background:#d4f4dd;color:#1e7b3c;border-color:#9fd9b0}
 .rq-pending{background:#fff4c2;color:#8a6d00;border-color:#f0d878}
 .rq-rejected{background:#fde2e0;color:#b3261e;border-color:#f3b3ad}
+.rq-empty{display:inline-block;width:30px;height:17px;border-radius:3px;border:2px solid var(--danger);background:var(--danger-light);margin:1px;vertical-align:middle;box-sizing:border-box}
 .rq-cell{white-space:normal;min-width:74px;max-width:170px;vertical-align:top}
 .rq-menu{position:absolute;z-index:3000;background:var(--surface,#fff);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:10px;min-width:180px}
 .rq-viewbtn{border:1px solid var(--border);background:var(--surface2);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer}
@@ -2656,16 +2657,20 @@ function renderRequestsGrid(data,fmo,fsi,fsp,fsh){
     <span><span class="rq-chip rq-approved">${L.statuses.approved}</span> ${cnt('approved')}</span>
     <span><span class="rq-chip rq-pending">${L.statuses.pending}</span> ${cnt('pending')}</span>
     <span><span class="rq-chip rq-rejected">${L.statuses.rejected}</span> ${cnt('rejected')}</span>
-    <span style="color:var(--text3)">💡 ${he?'לחץ/י על שם לאישור או דחייה':'Click a name to approve or reject'}</span></div>`;
+    <span><span class="rq-empty" style="cursor:default"></span> ${he?'מקום פנוי':'Empty slot'}</span>
+    <span style="color:var(--text3)">💡 ${he?'לחץ/י על שם לאישור, דחייה או העברה':'Click a name to approve, reject or move'}</span></div>`;
   h+=`<div class="sched-scroll"><table class="sched-table"><thead><tr><th>${he?'תאריך':'Date'}</th>`;
   sites.forEach(site=>specs.forEach(sp=>{h+=`<th><span class="tag-${site.toLowerCase()}">${siteName(site)}</span><br>${ss[sp]}</th>`;}));
   h+='</tr></thead><tbody>';
   const cell=(ds,site,sp,st)=>{
     const n=getNeeded(ds,site,sp,st);
     const list=inMonth.filter(r=>r.date===ds&&r.site===site&&r.specialty===sp&&(r.shift_type||null)===st).sort((a,b)=>order[a.status]-order[b.status]||a.doctor.localeCompare(b.doctor));
-    const ap=list.filter(r=>r.status==='approved').length;
+    // count from all requests, not the filtered list, so a status/doctor filter never shows a manned slot as empty
+    const ap=reqs.filter(r=>r.date===ds&&r.site===site&&r.specialty===sp&&(r.shift_type||null)===st&&r.status==='approved').length;
     let c=`<div style="font-size:9px;color:${ap<n?'var(--danger)':'var(--success)'};font-weight:600">${st?(st==='morning'?'🌅 ':'🌙 '):''}${ap}/${n}</div>`;
-    c+=list.length?list.map(r=>`<span class="rq-chip rq-${r.status}" title="${r.doctor} — ${L.statuses[r.status]||r.status}" onclick="openReqMenu(event,${r.id})">${shortName(r.doctor)}</span>`).join(''):`<span style="color:var(--text3)">—</span>`;
+    const chips=l=>l.map(r=>`<span class="rq-chip rq-${r.status}" title="${r.doctor} — ${L.statuses[r.status]||r.status}" onclick="openReqMenu(event,${r.id})">${shortName(r.doctor)}</span>`).join('');
+    const empties=`<span class="rq-empty" title="${he?'מקום פנוי — טרם אושר רופא':'Empty slot — no doctor approved yet'}"></span>`.repeat(Math.max(0,n-ap));
+    c+=(chips(list.filter(r=>r.status==='approved'))+empties+chips(list.filter(r=>r.status!=='approved')))||`<span style="color:var(--text3)">—</span>`;
     return`<td class="rq-cell">${c}</td>`;
   };
   for(let d=1;d<=dim;d++){
@@ -2693,6 +2698,7 @@ function openReqMenu(ev,id){
       ${r.status!=='approved'?`<button class="btn btn-success btn-sm" onclick="closeReqMenu();setStatus(${r.id},'approved')">${L.approveLabel}</button>`:''}
       ${r.status!=='rejected'?`<button class="btn btn-danger btn-sm" onclick="closeReqMenu();setStatus(${r.id},'rejected')">${L.rejectLabel}</button>`:''}
       ${r.status!=='pending'?`<button class="btn btn-sm" style="background:#fff4c2;color:#8a6d00" onclick="closeReqMenu();setStatus(${r.id},'pending')">${L.statuses.pending}</button>`:''}
+      ${r.status!=='rejected'?`<button class="btn btn-ghost btn-sm" onclick="closeReqMenu();openMoveModal(${r.id})">⇄ ${lang==='he'?'העבר ל...':'Move to…'}</button>`:''}
     </div>`;
   document.body.appendChild(m);
   const rc=ev.target.getBoundingClientRect();
